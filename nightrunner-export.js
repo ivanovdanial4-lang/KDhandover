@@ -1,5 +1,5 @@
-import { dailyFields, parseReport, reportNames, reportSections } from './nightrunner-reports.js';
-import { makeExcel } from './nightrunner-excel.js?v=3';
+import { dailyFields, parseReport, reportNames, reportSections } from './nightrunner-reports.js?v=4';
+import { makeExcel } from './nightrunner-excel.js?v=4';
 
 const workbookMIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const hotelTime = new Intl.DateTimeFormat('en-GB', {
@@ -299,6 +299,7 @@ export function setupReportExport(hasAccess, getSources, archive) {
             drafts.set(type, report);
             edited.delete(type);
             const hasReportFields = hasValues(report);
+            if (!hasReportFields && report.treatmentRowsRead && !report.unmatched.length) return 'no-matches';
             if (!hasReportFields && !report.unmatched.length) return 'empty';
             const downloaded = await exportReport(type, report);
             if (!downloaded) return 'failed';

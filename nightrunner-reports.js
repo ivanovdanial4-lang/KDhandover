@@ -2,7 +2,7 @@ export const reportNames = { 'daily-share': 'Daily Share', treatment: 'Treatment
 
 const treatmentColumns = [
     ['date', 'DATE'], ['name', 'NAME'], ['room', 'ROOM NUMBER'],
-    ['reason', 'REASON (BS, JS, owners, booking, birthday…)'], ['treatment', 'Treatment']
+    ['reason', 'REASON (EX, BS, JS)'], ['treatment', 'Treatment']
 ];
 const vipColumns = [
     ['name', 'Guest name'], ['arrival', 'Arrival'], ['departure', 'Departure'], ['room', 'Room #'],
@@ -45,7 +45,12 @@ export function newReport(type) {
 const day = 'Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday';
 const month = 'January|February|March|April|May|June|July|August|September|October|November|December';
 const numericDate = '(?:\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[./-]\\d{1,2}[./-]\\d{2,4})';
-const treatmentRow = new RegExp('^(' + numericDate + ')\\s+(.+?)\\s+(\\d{2,5}[A-Z]?)\\s+(\\S+)(?:\\s+(.+))?$', 'i');
+const treatmentRow = new RegExp('^(' + numericDate + ')\\s+(.+?)\\s+(\\d{2,5}[A-Z]?)\\s+(.+)$', 'i');
+const validDate = new RegExp('^' + numericDate + '$');
+const roomNumber = /^\d{2,5}[A-Z]?$/i;
+const treatmentRates = new Set(['EX', 'BS', 'JS']);
+const excludedRates = new Set(['DT', 'ST']);
+const operaDate = /(?<!\d)(?:\d{1,2}[.,/]\d{1,2}[.,/]\d{4}|\d{8})(?!\d)/g;
 const fullDate = new RegExp('\\b(?:' + day + '),?\\s+\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:' + month + ')\\s+\\d{4}\\b', 'i');
 const forecastDay = new RegExp('^((?:' + day + ')(?:\\s*\\([^)]*\\))?)\\s+(.*)$', 'i');
 const startsWithDay = new RegExp('^(?:' + day + ')\\b', 'i');
@@ -72,22 +77,95 @@ function appendRow(report, section, cells) {
     report.rows[section.key].push(Object.fromEntries(section.columns.map(([key], index) => [key, cells[index] ?? ''])));
 }
 
+function rateTokens(value) {
+    return value.toUpperCase().match(/\b[A-Z]{2}\b/g) ?? [];
+}
+
+export function operaArrivalDate(value) {
+    const text = value.replace(/^[^\d]+|[^\d]+$/g, '');
+    const parts = /^\d{8}$/.test(text)
+        ? [text.slice(0, 2), text.slice(2, 4), text.slice(4)]
+        : text.split(/[.,/]/);
+    if (parts.length !== 3 || !/^20\d{2}$/.test(parts[2])) return '';
+    const [day, month, year] = parts.map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCDate() !== day || date.getUTCMonth() !== month - 1) return '';
+    return [String(day).padStart(2, '0'), String(month).padStart(2, '0'), year].join('.');
+}
+
+export function readOperaTreatmentRow(line) {
+    const arrival = Array.from(line.matchAll(operaDate)).find(match => operaArrivalDate(match[0]));
+    if (!arrival || arrival.index === 0) return null;
+    const beforeArrival = line.slice(0, arrival.index).replace(/[|\[\]{}]/g, ' ');
+    const room = beforeArrival.match(/(?<![\p{L}\d])\d{2,5}[A-Z]?(?![\p{L}\d])/iu);
+    if (!room) return null;
+    const name = beforeArrival.slice(0, room.index).replace(/^[^\p{L}]+/u, '').trim();
+    if (!/\p{L}{2,}/u.test(name)) return null;
+    const rateArea = beforeArrival.slice(room.index + room[0].length);
+    const rates = rateTokens(rateArea).slice(-2);
+    if (!rates.length) return null;
+    return { date: operaArrivalDate(arrival[0]), name, room: room[0], rates, requiresPair: true };
+}
+
+function readTreatmentTableRow(raw) {
+    const cells = splitCells(raw);
+    if (cells.length >= 4 && validDate.test(cells[0]) && cells[1] && roomNumber.test(cells[2])) {
+        const [date, name, room, reason, ...tail] = cells;
+        const secondRate = tail[0] && /^[A-Z]{2}$/i.test(tail[0]);
+        const rates = rateTokens(secondRate ? reason + ' ' + tail.shift() : reason);
+        return { date, name, room, rates, treatment: tail.join(' ') };
+    }
+    const match = raw.trim().match(treatmentRow);
+    if (!match) return null;
+    const [, date, name, room, rest] = match;
+    return readTreatmentDetails(date, name, room, rest);
+}
+
+function readTreatmentDetails(date, name, room, rest) {
+    const separator = /^[\s,;+&/]+/;
+    const rate = /^[A-Z]{2}(?![\p{L}\d])/iu;
+    const rates = [];
+    let treatment = rest;
+    for (let match = treatment.match(rate); match; match = treatment.match(rate)) {
+        rates.push(match[0].toUpperCase());
+        treatment = treatment.slice(match[0].length).replace(separator, '');
+    }
+    return { date, name, room, rates, treatment };
+}
+
 function readTreatment(report, sources) {
     const [section] = reportSections.treatment;
-    const validDate = new RegExp('^' + numericDate + '$');
+    const rooms = new Map();
+    report.treatmentRowsRead = 0;
     for (const source of sources) {
         for (const raw of source.split(/\r?\n/)) {
             const line = raw.trim();
             if (!line || /^\W+$/.test(line) || /^date\b.*\bname\b/i.test(line)) continue;
-            const cells = splitCells(raw);
-            if (cells.length === 5 && validDate.test(cells[0]) && cells[1] && /^\d{2,5}[A-Z]?$/i.test(cells[2])) {
-                appendRow(report, section, cells);
+            const row = readTreatmentTableRow(raw) ?? readOperaTreatmentRow(line);
+            if (!row?.rates.length) {
+                report.unmatched.push(line);
                 continue;
             }
-            const match = line.match(treatmentRow);
-            if (match) appendRow(report, section, match.slice(1));
-            else report.unmatched.push(line);
+            report.treatmentRowsRead++;
+            const key = row.date.replace(/[/-]/g, '.') + '/' + row.room.toUpperCase().replace(/^0+(?=\d)/, '');
+            const room = rooms.get(key) ?? { rejected: false, rates: new Set() };
+            rooms.set(key, room);
+            if (row.rates.some(rate => excludedRates.has(rate))) {
+                room.rejected = true;
+                continue;
+            }
+            if (row.requiresPair && row.rates.length !== 2) {
+                if (row.rates.some(rate => treatmentRates.has(rate))) report.unmatched.push(line);
+                continue;
+            }
+            if (!row.rates.every(rate => treatmentRates.has(rate))) continue;
+            room.row ??= row;
+            for (const rate of row.rates) room.rates.add(rate);
         }
+    }
+    for (const { rejected, row, rates } of rooms.values()) {
+        if (rejected || !row) continue;
+        appendRow(report, section, [row.date, row.name, row.room, [...rates].join(' / '), row.treatment || 'Fruit Plate']);
     }
 }
 

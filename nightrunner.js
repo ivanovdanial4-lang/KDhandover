@@ -1,5 +1,6 @@
-import { reportNames } from './nightrunner-reports.js';
-import { setupReportExport } from './nightrunner-export.js?v=3';
+import { reportNames } from './nightrunner-reports.js?v=4';
+import { setupReportExport } from './nightrunner-export.js?v=4';
+import { treatmentScreenshotText } from './nightrunner-treatment-ocr.js?v=4';
 
 const supportedImages = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/bmp']);
 const maxImages = 6;
@@ -105,7 +106,26 @@ function addScreenshot(log, attachment, onRemove) {
     };
 }
 
-async function recognizeScreenshots(images, messages, { controller, language, rotation }, onProgress) {
+async function recognizeTreatment(worker, file, rotation, stopped) {
+    let angles = [rotation];
+    if (rotation === null) {
+        const bitmap = await Promise.race([createImageBitmap(file), stopped]);
+        angles = bitmap.height > bitmap.width ? [-90, 90, 0, 180] : [0, 180, -90, 90];
+        bitmap.close();
+    }
+
+    let best;
+    for (const angle of angles) {
+        const image = await Promise.race([rotateImage(file, angle), stopped]);
+        const { data } = await Promise.race([worker.recognize(image, {}, { blocks: true }), stopped]);
+        const result = treatmentScreenshotText(data);
+        if (result.rows) return result.text;
+        if (!best || (result.text && (!best.text || result.confidence > best.confidence))) best = result;
+    }
+    return best?.text ?? '';
+}
+
+async function recognizeScreenshots(images, messages, { controller, language, rotation, type }, onProgress) {
     const stopped = new Promise((resolve, reject) => {
         controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true });
     });
@@ -126,13 +146,20 @@ async function recognizeScreenshots(images, messages, { controller, language, ro
         });
         worker = await Promise.race([startWorker, stopped]);
         clearTimeout(startupTimeout);
-        await Promise.race([worker.setParameters({ preserve_interword_spaces: '1' }), stopped]);
+        const parameters = { preserve_interword_spaces: '1' };
+        if (type === 'treatment') parameters.tessedit_pageseg_mode = ocr.PSM.SPARSE_TEXT;
+        await Promise.race([worker.setParameters(parameters), stopped]);
         for (const [index, { file }] of images.entries()) {
             onProgress(index + 1);
             try {
-                const image = await Promise.race([rotateImage(file, rotation), stopped]);
-                const { data } = await Promise.race([worker.recognize(image), stopped]);
-                const text = data.text.trim();
+                let text;
+                if (type === 'treatment') {
+                    text = await recognizeTreatment(worker, file, rotation, stopped);
+                } else {
+                    const image = await Promise.race([rotateImage(file, rotation ?? 0), stopped]);
+                    const { data } = await Promise.race([worker.recognize(image), stopped]);
+                    text = data.text.trim();
+                }
                 messages[index].finish(text, text ? '' : 'Текст на скриншоте не найден.');
                 if (text) recognized++;
             } catch (error) {
@@ -319,7 +346,12 @@ export function setupNightRunner(hasAccess, archive) {
         const chat = chats[type];
         const { draft, images } = chat;
         if (!draft.trim() && !images.length) return;
-        const job = { controller: new AbortController(), language: language.value, rotation: Number(rotation.value) };
+        const job = {
+            controller: new AbortController(),
+            language: language.value,
+            rotation: rotation.value === 'auto' ? null : Number(rotation.value),
+            type
+        };
         running = job;
         transcript.open = false;
         reportExport.select(type);
@@ -357,7 +389,9 @@ export function setupNightRunner(hasAccess, archive) {
             render();
             const outcome = await reportExport.generate(type);
             if (running !== job || !hasAccess()) return;
-            if (outcome === 'empty') {
+            if (outcome === 'no-matches') {
+                chat.status = 'Среди прочитанных номеров нет подходящих рейтов EX, BS или JS.';
+            } else if (outcome === 'empty') {
                 chat.status = 'Данные не распознаны. Добавь более чёткий скриншот или заполни поля вручную.';
             } else if (outcome === 'failed') {
                 chat.status = 'Не удалось создать Excel. Файл можно скачать из формы правок.';
