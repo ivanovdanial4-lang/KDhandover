@@ -1,5 +1,5 @@
 import { dailyFields, parseReport, reportNames, reportSections } from './nightrunner-reports.js';
-import { makeExcel } from './nightrunner-excel.js';
+import { makeExcel } from './nightrunner-excel.js?v=3';
 
 const workbookMIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const hotelTime = new Intl.DateTimeFormat('en-GB', {
@@ -117,7 +117,7 @@ function addUnmatched(parent, lines) {
     const details = document.createElement('details');
     details.className = 'nightrunner-unmatched';
     const summary = document.createElement('summary');
-    summary.textContent = 'Text to review (' + lines.length + ')';
+    summary.textContent = 'Текст для проверки (' + lines.length + ')';
     const text = document.createElement('pre');
     text.textContent = lines.join('\n');
     details.append(summary, text);
@@ -131,6 +131,7 @@ function hasValues(report) {
 
 function removeEmptyRows(report) {
     return {
+        unmatched: report.unmatched,
         fields: Object.fromEntries(Object.entries(report.fields).map(([key, value]) => [key, value.trim()])),
         rows: Object.fromEntries(Object.entries(report.rows).map(([key, rows]) => [
             key, rows.filter(row => Object.values(row).some(value => value.trim()))
@@ -163,39 +164,28 @@ export function setupReportExport(hasAccess, getSources, archive) {
         history.setAttribute('aria-expanded', 'false');
     }
 
-    async function exportReport(report, button) {
-        if (!hasAccess() || saving || !hasValues(report)) {
-            if (hasAccess() && !saving) status.textContent = 'Add report data before downloading.';
-            return;
+    async function saveArchive(type, bytes, isCurrentSession) {
+        try {
+            const workbook = await encodeWorkbook(bytes);
+            if (isCurrentSession()) await archive({ action: 'save', type, id: crypto.randomUUID(), workbook });
+        } catch {
+            // The browser download is independent of the temporary archive.
         }
-        const type = activeType;
+    }
+
+    async function exportReport(type, report) {
+        if (!hasAccess() || saving) return false;
         const documentGeneration = generation;
         const isCurrentSession = () => generation === documentGeneration && hasAccess();
-        const showStatus = text => {
-            if (isCurrentSession() && activeType === type) status.textContent = text;
-        };
         saving = true;
-        button.disabled = true;
-        showStatus('Preparing Excel…');
         try {
             const bytes = await makeExcel(type, removeEmptyRows(report));
-            if (!isCurrentSession()) return;
-            const createdAt = Date.now();
-            downloadWorkbook(type, bytes, createdAt);
-            showStatus('Excel downloaded. Saving a temporary copy…');
-            try {
-                const workbook = await encodeWorkbook(bytes);
-                if (!isCurrentSession()) return;
-                await archive({ action: 'save', type, id: crypto.randomUUID(), workbook });
-                showStatus('Excel downloaded and saved in Recent Excel files for less than 24 hours.');
-            } catch {
-                showStatus('Excel downloaded. The temporary copy could not be saved.');
-            }
-        } catch {
-            showStatus('Could not generate Excel. Please try again.');
+            if (!isCurrentSession()) return false;
+            downloadWorkbook(type, bytes);
+            void saveArchive(type, bytes, isCurrentSession);
+            return true;
         } finally {
             if (isCurrentSession()) saving = false;
-            button.disabled = false;
         }
     }
 
@@ -209,10 +199,26 @@ export function setupReportExport(hasAccess, getSources, archive) {
         addHeading(panel, reportNames[type] + ' · Excel');
         const actions = document.createElement('div');
         actions.className = 'nightrunner-export-actions';
-        const download = control('Download Excel', () => exportReport(report, download), 'primary-btn');
-        refillButton = control('Fill from chat', () => {
+        const download = control('Скачать Excel с правками', async () => {
             if (!hasAccess()) return;
-            if (edited.has(type) && !window.confirm('Replace your edits with the text from this chat?')) return;
+            if (!hasValues(report) && !report.unmatched.length) {
+                status.textContent = 'Заполни хотя бы одно поле отчёта.';
+                return;
+            }
+            download.disabled = true;
+            status.textContent = 'Собираю Excel…';
+            try {
+                const downloaded = await exportReport(type, report);
+                if (download.isConnected) status.textContent = downloaded ? 'Excel скачан.' : 'Excel уже готовится.';
+            } catch {
+                if (download.isConnected) status.textContent = 'Не удалось создать Excel. Попробуй ещё раз.';
+            } finally {
+                download.disabled = false;
+            }
+        }, 'primary-btn');
+        refillButton = control('Заполнить из скриншотов и текста', () => {
+            if (!hasAccess()) return;
+            if (edited.has(type) && !window.confirm('Заменить ручные правки данными из скриншотов и текста?')) return;
             edited.delete(type);
             drafts.set(type, parseReport(type, getSources(type)));
             drawEditor();
@@ -247,23 +253,23 @@ export function setupReportExport(hasAccess, getSources, archive) {
         refillButton = null;
         review.setAttribute('aria-expanded', 'false');
         history.setAttribute('aria-expanded', 'true');
-        addHeading(panel, 'Recent Excel files');
+        addHeading(panel, 'Недавние файлы Excel');
         const list = document.createElement('div');
         list.className = 'nightrunner-history-list';
-        list.textContent = 'Loading…';
+        list.textContent = 'Загрузка…';
         panel.append(list);
         status.textContent = '';
         try {
             const { data } = await archive({ action: 'list' });
             if (generation !== documentGeneration || !list.isConnected || !hasAccess()) return;
             list.replaceChildren();
-            if (!data.reports.length) list.textContent = 'No recent Excel files.';
+            if (!data.reports.length) list.textContent = 'Недавних файлов нет.';
             for (const report of data.reports) {
                 const row = document.createElement('div');
                 row.className = 'nightrunner-history-row';
                 const title = document.createElement('span');
                 title.textContent = reportNames[report.type] + ' · ' + hotelTime.format(report.createdAt);
-                const button = control('Download', async () => {
+                const button = control('Скачать', async () => {
                     if (!hasAccess()) return;
                     button.disabled = true;
                     try {
@@ -273,7 +279,7 @@ export function setupReportExport(hasAccess, getSources, archive) {
                     } catch (error) {
                         if (generation !== documentGeneration || !list.isConnected || !hasAccess()) return;
                         if (error.code === 'functions/not-found') row.remove();
-                        status.textContent = 'Could not download this file. It may have expired.';
+                        status.textContent = 'Файл недоступен. Возможно, истёк срок хранения.';
                     } finally {
                         button.disabled = false;
                     }
@@ -282,12 +288,22 @@ export function setupReportExport(hasAccess, getSources, archive) {
                 list.append(row);
             }
         } catch {
-            if (generation === documentGeneration && list.isConnected && hasAccess()) list.textContent = 'Temporary report storage is unavailable.';
+            if (generation === documentGeneration && list.isConnected && hasAccess()) list.textContent = 'Архив сейчас недоступен.';
         }
     };
 
     return {
         select,
+        async generate(type) {
+            const report = parseReport(type, getSources(type));
+            drafts.set(type, report);
+            edited.delete(type);
+            const hasReportFields = hasValues(report);
+            if (!hasReportFields && !report.unmatched.length) return 'empty';
+            const downloaded = await exportReport(type, report);
+            if (!downloaded) return 'failed';
+            return report.unmatched.length ? 'partial' : 'complete';
+        },
         refresh() {
             if (review.getAttribute('aria-expanded') !== 'true') return;
             const sources = getSources(activeType);

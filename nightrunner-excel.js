@@ -144,6 +144,17 @@ export function createWorkbook(ExcelJS, type, report) {
     });
     if (type === 'treatment') drawTreatment(sheet, report);
     else drawDailyShare(sheet, report);
+    if (report.unmatched?.length) {
+        const remaining = workbook.addWorksheet('Text to review');
+        remaining.columns = [{ width: 110 }];
+        paint(remaining, 'A1', 'Text that could not be matched to report fields', { fill: palette.beige, bold: true, left: true });
+        for (const line of report.unmatched) {
+            for (let offset = 0; offset < line.length; offset += 32_000) {
+                const row = remaining.addRow([line.slice(offset, offset + 32_000)]);
+                row.getCell(1).alignment = { wrapText: true, vertical: 'top' };
+            }
+        }
+    }
     return workbook;
 }
 
