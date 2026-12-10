@@ -1,4 +1,4 @@
-import { dailyFields, newReport, parseReport, reportNames, reportSections } from './nightrunner-reports.js';
+import { dailyFields, parseReport, reportNames, reportSections } from './nightrunner-reports.js';
 import { makeExcel } from './nightrunner-excel.js';
 
 const workbookMIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -49,7 +49,7 @@ function addHeading(parent, text) {
     parent.append(heading);
 }
 
-function drawSection(parent, section, rows, hasAccess) {
+function drawSection(parent, section, rows, hasAccess, markEdited) {
     const group = document.createElement('section');
     addHeading(group, section.title);
     const scroller = document.createElement('div');
@@ -72,6 +72,7 @@ function drawSection(parent, section, rows, hasAccess) {
         const remove = control('×', () => {
             if (!hasAccess()) return;
             rows.splice(rows.indexOf(entry), 1);
+            markEdited();
             row.remove();
         }, 'icon-button');
         remove.setAttribute('aria-label', 'Remove ' + section.title + ' row');
@@ -84,6 +85,7 @@ function drawSection(parent, section, rows, hasAccess) {
         if (!hasAccess()) return;
         const entry = {};
         rows.push(entry);
+        markEdited();
         drawRow(entry, true);
     });
     addRow.setAttribute('aria-label', 'Add ' + section.title + ' row');
@@ -143,14 +145,19 @@ export function setupReportExport(hasAccess, getSources, archive) {
     const panel = document.getElementById('nightrunner-export');
     const status = document.getElementById('nightrunner-export-status');
     const drafts = new Map();
+    const edited = new Set();
+    let refillButton;
     let activeType = 'daily-share';
     let generation = 0;
     let saving = false;
+
+    panel.addEventListener('input', () => edited.add(activeType));
 
     function select(type) {
         activeType = type;
         panel.hidden = true;
         panel.replaceChildren();
+        refillButton = null;
         status.textContent = '';
         review.setAttribute('aria-expanded', 'false');
         history.setAttribute('aria-expanded', 'false');
@@ -194,8 +201,7 @@ export function setupReportExport(hasAccess, getSources, archive) {
 
     function drawEditor() {
         const type = activeType;
-        const report = drafts.get(type) ?? newReport(type);
-        drafts.set(type, report);
+        const report = drafts.get(type);
         panel.hidden = false;
         panel.replaceChildren();
         review.setAttribute('aria-expanded', 'true');
@@ -204,18 +210,19 @@ export function setupReportExport(hasAccess, getSources, archive) {
         const actions = document.createElement('div');
         actions.className = 'nightrunner-export-actions';
         const download = control('Download Excel', () => exportReport(report, download), 'primary-btn');
-        const refill = control('Fill from screenshots', () => {
+        refillButton = control('Fill from chat', () => {
             if (!hasAccess()) return;
-            if (hasValues(report) && !window.confirm('Replace the current draft with the recognized screenshot text?')) return;
+            if (edited.has(type) && !window.confirm('Replace your edits with the text from this chat?')) return;
+            edited.delete(type);
             drafts.set(type, parseReport(type, getSources(type)));
             drawEditor();
         });
-        refill.disabled = !getSources(type).length;
-        actions.append(download, refill);
+        refillButton.disabled = !getSources(type).length;
+        actions.append(download, refillButton);
         panel.append(actions);
         addUnmatched(panel, report.unmatched);
         if (type === 'daily-share') addEditorFields(panel, dailyFields, report.fields);
-        for (const section of reportSections[type]) drawSection(panel, section, report.rows[section.key], hasAccess);
+        for (const section of reportSections[type]) drawSection(panel, section, report.rows[section.key], hasAccess, () => edited.add(type));
     }
 
     review.onclick = () => {
@@ -224,8 +231,7 @@ export function setupReportExport(hasAccess, getSources, archive) {
             select(activeType);
             return;
         }
-        const draft = drafts.get(activeType);
-        if (!draft || !hasValues(draft)) drafts.set(activeType, parseReport(activeType, getSources(activeType)));
+        if (!edited.has(activeType)) drafts.set(activeType, parseReport(activeType, getSources(activeType)));
         status.textContent = '';
         drawEditor();
     };
@@ -238,6 +244,7 @@ export function setupReportExport(hasAccess, getSources, archive) {
         const documentGeneration = generation;
         panel.hidden = false;
         panel.replaceChildren();
+        refillButton = null;
         review.setAttribute('aria-expanded', 'false');
         history.setAttribute('aria-expanded', 'true');
         addHeading(panel, 'Recent Excel files');
@@ -283,13 +290,19 @@ export function setupReportExport(hasAccess, getSources, archive) {
         select,
         refresh() {
             if (review.getAttribute('aria-expanded') !== 'true') return;
-            if (!hasValues(drafts.get(activeType))) drafts.set(activeType, parseReport(activeType, getSources(activeType)));
+            const sources = getSources(activeType);
+            if (edited.has(activeType)) {
+                refillButton.disabled = !sources.length;
+                return;
+            }
+            drafts.set(activeType, parseReport(activeType, sources));
             drawEditor();
         },
         reset() {
             generation++;
             saving = false;
             drafts.clear();
+            edited.clear();
             select('daily-share');
         }
     };

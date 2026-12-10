@@ -1,7 +1,9 @@
 import { reportNames } from './nightrunner-reports.js';
-import { setupReportExport } from './nightrunner-export.js';
+import { setupReportExport } from './nightrunner-export.js?v=2';
 
 const supportedImages = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/bmp']);
+const maxImages = 6;
+const maxImageSize = 12 * 1024 * 1024;
 const idleMessage = 'Screenshots are processed in this browser.';
 let ocrLibrary;
 
@@ -42,44 +44,54 @@ async function rotateImage(file, angle) {
     }
 }
 
-function addScreenshot(log, file, index, previews) {
-    const url = URL.createObjectURL(file);
-    previews.add(url);
-    const message = document.createElement('article');
-    message.className = 'nightrunner-exchange';
-    const attachment = document.createElement('div');
-    attachment.className = 'nightrunner-bubble nightrunner-outgoing';
+function removeButton(label, remove) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'icon-button';
+    button.textContent = '×';
+    button.setAttribute('aria-label', label);
+    button.onclick = remove;
+    return button;
+}
+
+function appendMessage(log, content, removeLabel, onRemove) {
+    const article = document.createElement('article');
+    article.className = 'nightrunner-exchange';
+    const bubble = document.createElement('div');
+    bubble.className = 'nightrunner-bubble nightrunner-outgoing';
+    const remove = removeButton(removeLabel, () => {
+        article.remove();
+        onRemove();
+    });
+    bubble.append(content, remove);
+    article.append(bubble);
+    log.append(article);
+    return { article, remove };
+}
+
+function addScreenshot(log, attachment, onRemove) {
+    const { url, index } = attachment;
+    const name = 'Screenshot ' + index;
     const details = document.createElement('details');
     const summary = document.createElement('summary');
-    summary.textContent = file.name;
+    summary.textContent = name;
     const image = document.createElement('img');
-    image.alt = 'Uploaded screenshot';
+    image.alt = 'Pasted ' + name.toLowerCase();
     image.src = url;
     details.append(summary, image);
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'icon-button';
-    remove.textContent = '×';
-    remove.setAttribute('aria-label', 'Remove ' + file.name);
+    const { article, remove } = appendMessage(log, details, 'Remove ' + name, onRemove);
     remove.disabled = true;
-    remove.onclick = () => {
-        message.remove();
-        previews.delete(url);
-        URL.revokeObjectURL(url);
-    };
-    attachment.append(details, remove);
 
     const result = document.createElement('div');
     result.className = 'nightrunner-bubble nightrunner-result';
     result.textContent = 'Waiting for recognition…';
-    message.append(attachment, result);
-    log.append(message);
+    article.append(result);
     return {
         finish(text, explanation) {
             result.textContent = explanation;
             if (text) {
                 const label = document.createElement('label');
-                label.textContent = 'Recognized text · ' + file.name;
+                label.textContent = 'Recognized text · ' + name;
                 label.htmlFor = 'nightrunner-result-' + index;
                 const field = document.createElement('textarea');
                 field.id = label.htmlFor;
@@ -100,21 +112,23 @@ export function setupNightRunner(hasAccess, archive) {
     const prompt = log.querySelector('p');
     const messageContainer = document.getElementById('nightrunner-messages');
     const form = document.getElementById('nightrunner-form');
-    const input = document.getElementById('nightrunner-files');
+    const input = document.getElementById('nightrunner-input');
+    const draftImages = document.getElementById('nightrunner-draft-images');
+    const imageOptions = document.getElementById('nightrunner-image-options');
     const language = document.getElementById('nightrunner-language');
     const rotation = document.getElementById('nightrunner-rotation');
-    const submit = form.querySelector('button');
+    const submit = form.querySelector('button[type="submit"]');
     const status = document.getElementById('nightrunner-status');
     const modes = Array.from(dialog.querySelectorAll('[data-report]'));
     const chats = Object.fromEntries(modes.map(button => {
         const messages = document.createElement('div');
         messages.className = 'nightrunner-messages';
         messageContainer.append(messages);
-        return [button.dataset.report, { messages, status: idleMessage }];
+        return [button.dataset.report, { messages, status: idleMessage, draft: '', images: [] }];
     }));
     const previews = new Set();
     const reportExport = setupReportExport(hasAccess, type => Array.from(
-        chats[type].messages.querySelectorAll('textarea'), field => field.value
+        chats[type].messages.querySelectorAll('textarea,[data-nightrunner-source]'), field => field.value ?? field.textContent
     ).filter(text => text.trim()), archive);
     let activeReport = 'daily-share';
     let submissionIndex = 0;
@@ -129,38 +143,137 @@ export function setupNightRunner(hasAccess, archive) {
         }
         const name = reportNames[activeReport];
         log.setAttribute('aria-label', name + ' conversation');
-        prompt.textContent = 'Send your ' + name + ' screenshots to extract the text.';
+        prompt.textContent = 'Paste a screenshot or text for ' + name + '.';
         status.textContent = running && running.report !== activeReport
             ? reportNames[running.report] + ' screenshots are being processed.'
             : chats[activeReport].status;
-        submit.disabled = Boolean(running);
+        const chat = chats[activeReport];
+        submit.disabled = Boolean(running) || (!chat.draft.trim() && !chat.images.length);
+    }
+
+    function releaseImage({ url }) {
+        previews.delete(url);
+        URL.revokeObjectURL(url);
+    }
+
+    function renderImages() {
+        const chat = chats[activeReport];
+        draftImages.replaceChildren();
+        draftImages.hidden = imageOptions.hidden = !chat.images.length;
+        for (const attachment of chat.images) {
+            const name = 'Screenshot ' + attachment.index;
+            const chip = document.createElement('div');
+            chip.className = 'nightrunner-draft-image';
+            const thumbnail = document.createElement('img');
+            thumbnail.src = attachment.url;
+            thumbnail.alt = name;
+            const remove = removeButton('Remove pasted ' + name, () => {
+                chat.images.splice(chat.images.indexOf(attachment), 1);
+                releaseImage(attachment);
+                chat.status = idleMessage;
+                renderImages();
+                render();
+                input.focus();
+            });
+            chip.append(thumbnail, remove);
+            draftImages.append(chip);
+        }
     }
 
     trigger.onclick = () => {
         if (!hasAccess() || dialog.open) return;
         dialog.showModal();
+        input.focus();
         log.scrollTop = log.scrollHeight;
     };
     for (const button of modes) {
         button.onclick = () => {
             if (activeReport === button.dataset.report) return;
             activeReport = button.dataset.report;
-            input.value = '';
+            input.value = chats[activeReport].draft;
             reportExport.select(activeReport);
+            renderImages();
             render();
             log.scrollTop = log.scrollHeight;
+            input.focus();
         };
     }
+
+    input.addEventListener('input', () => {
+        chats[activeReport].draft = input.value;
+        render();
+    });
+    messageContainer.addEventListener('input', () => reportExport.refresh());
+    input.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+        event.preventDefault();
+        if (!submit.disabled) form.requestSubmit();
+    });
+    dialog.addEventListener('paste', event => {
+        const clipboard = event.clipboardData;
+        if (!hasAccess() || !clipboard) return;
+        if (event.target !== input && event.target.closest('input,textarea,[contenteditable="true"]')) return;
+        const files = Array.from(clipboard.files);
+        if (!files.length) {
+            for (const item of clipboard.items) {
+                if (item.kind !== 'file') continue;
+                const file = item.getAsFile();
+                if (file) files.push(file);
+            }
+        }
+        if (!files.length) {
+            const text = clipboard.getData('text/plain');
+            if (!text || event.target === input) return;
+            event.preventDefault();
+            input.focus();
+            input.setRangeText(text, input.selectionStart, input.selectionEnd, 'end');
+            input.dispatchEvent(new Event('input'));
+            return;
+        }
+
+        event.preventDefault();
+        const chat = chats[activeReport];
+        let omitted = false;
+        for (const file of files) {
+            if (!supportedImages.has(file.type) || !file.size || file.size > maxImageSize || chat.images.length >= maxImages) {
+                omitted = true;
+                continue;
+            }
+            const url = URL.createObjectURL(file);
+            previews.add(url);
+            chat.images.push({ file, url, index: ++submissionIndex });
+        }
+        chat.status = omitted
+            ? 'Paste up to 6 PNG, JPEG, WebP or BMP images per message, each up to 12 MB.'
+            : 'Screenshot ready to send.';
+        renderImages();
+        render();
+        input.focus();
+    });
 
     form.onsubmit = async event => {
         event.preventDefault();
         if (!hasAccess() || running) return;
-        const files = Array.from(input.files);
-        if (!files.length) return;
         const chat = chats[activeReport];
-        if (files.length > 6 || files.some(file => !supportedImages.has(file.type) || file.size > 12 * 1024 * 1024)) {
-            chat.status = 'Choose up to 6 PNG, JPEG, WebP or BMP images, each up to 12 MB.';
+        const { draft, images } = chat;
+        if (!draft.trim() && !images.length) return;
+        if (draft.trim()) {
+            const text = document.createElement('p');
+            text.className = 'nightrunner-user-text';
+            text.dir = 'auto';
+            text.dataset.nightrunnerSource = '';
+            text.textContent = draft;
+            appendMessage(chat.messages, text, 'Remove message', () => reportExport.refresh());
+        }
+        chat.draft = input.value = '';
+        chat.images = [];
+        renderImages();
+        input.focus();
+        if (!images.length) {
+            chat.status = 'Text received. Open Review Excel to check the report.';
             render();
+            log.scrollTop = log.scrollHeight;
+            reportExport.refresh();
             return;
         }
 
@@ -170,9 +283,11 @@ export function setupNightRunner(hasAccess, archive) {
         });
         const chosenLanguage = language.value;
         const chosenRotation = Number(rotation.value);
-        const messages = files.map(file => addScreenshot(chat.messages, file, ++submissionIndex, previews));
+        const messages = images.map(attachment => addScreenshot(chat.messages, attachment, () => {
+            releaseImage(attachment);
+            reportExport.refresh();
+        }));
         running = job;
-        input.value = '';
         chat.status = 'Starting screenshot recognition…';
         render();
         log.scrollTop = log.scrollHeight;
@@ -195,8 +310,8 @@ export function setupNightRunner(hasAccess, archive) {
             worker = await Promise.race([startWorker, stopped]);
             clearTimeout(startupTimeout);
             await Promise.race([worker.setParameters({ preserve_interword_spaces: '1' }), stopped]);
-            for (const [index, file] of files.entries()) {
-                chat.status = 'Reading screenshot ' + (index + 1) + ' of ' + files.length + '…';
+            for (const [index, { file }] of images.entries()) {
+                chat.status = 'Reading screenshot ' + (index + 1) + ' of ' + images.length + '…';
                 render();
                 try {
                     const image = await Promise.race([rotateImage(file, chosenRotation), stopped]);
@@ -240,11 +355,14 @@ export function setupNightRunner(hasAccess, archive) {
         for (const chat of Object.values(chats)) {
             chat.messages.replaceChildren();
             chat.status = idleMessage;
+            chat.draft = '';
+            chat.images = [];
         }
         activeReport = 'daily-share';
         submissionIndex = 0;
         form.reset();
         reportExport.reset();
+        renderImages();
         render();
     }
 
