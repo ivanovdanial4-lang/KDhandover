@@ -3,8 +3,11 @@ const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore } = require('firebase-admin/firestore');
+const { nightRunnerReports, purgeNightRunnerReports } = require('./nightrunner');
 initializeApp();
 const OWNER = 'ScFdYFy3Tbc20j2k2caQfNIM7Zu2';
+exports.nightRunnerReports = nightRunnerReports(OWNER);
+exports.purgeNightRunnerReports = purgeNightRunnerReports;
 exports.removeTeamMember = onCall({ region: 'europe-west1', maxInstances: 2 }, async request => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
   const db = getFirestore();

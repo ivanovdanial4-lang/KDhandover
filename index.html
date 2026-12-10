@@ -313,10 +313,57 @@ main { flex:1; min-width:0; overflow-y:auto; padding:42px clamp(22px,5vw,76px) 2
 .extras-dialog::backdrop { background:rgba(15,18,23,.57); backdrop-filter:blur(8px); }
 .extras-dialog label { display:block; margin:15px 0 7px; font-size:12px; }
 .extras-dialog select,.extras-dialog input { padding:9px; border:1px solid var(--border-color); border-radius:9px; background:var(--surface-2); color:var(--text-main); max-width:100%; }
+#nightrunner-btn { display:inline-flex; flex:none; align-items:center; gap:6px; min-height:38px; padding:0 10px; white-space:nowrap; color:#17191f; background:var(--accent-color); font-size:12px; font-weight:800; }
+#nightrunner-btn:hover { filter:brightness(1.12); }
+#nightrunner-btn [data-icon] { width:16px; height:16px; }
+.nightrunner-dialog { width:min(920px,94vw); }
+.nightrunner-dialog h2 { font-size:22px; }
+.nightrunner-modes { display:flex; gap:8px; margin:16px 0; }
+.nightrunner-modes [aria-pressed="true"] { color:var(--text-main); border-color:var(--accent-color); background:var(--accent-soft); }
+.nightrunner-log { display:grid; gap:14px; max-height:44dvh; overflow:auto; overscroll-behavior:contain; padding:2px 6px 6px 2px; }
+.nightrunner-messages,.nightrunner-exchange { display:grid; gap:14px; }
+.nightrunner-bubble { width:fit-content; max-width:100%; padding:11px 14px; border:1px solid var(--border-color); border-radius:13px 13px 13px 4px; background:var(--surface-2); overflow-wrap:anywhere; }
+.nightrunner-outgoing { display:flex; align-items:start; gap:8px; justify-self:end; border-radius:13px 13px 4px 13px; background:var(--accent-soft); }
+.nightrunner-outgoing details { min-width:0; }
+.nightrunner-outgoing .icon-button { flex:none; width:24px; height:24px; }
+.nightrunner-outgoing summary { cursor:pointer; }
+.nightrunner-outgoing img { display:block; max-width:100%; max-height:36dvh; margin-top:8px; object-fit:contain; }
+.nightrunner-result { width:min(100%,520px); }
+.nightrunner-result label { margin-top:0; font-weight:700; }
+.nightrunner-result textarea { display:block; width:100%; min-height:105px; padding:8px; resize:vertical; border:1px solid var(--border-color); border-radius:8px; background:var(--surface); color:var(--text-main); font:inherit; }
+.nightrunner-form { display:flex; align-items:end; flex-wrap:wrap; gap:8px 12px; margin-top:12px; padding-top:12px; border-top:1px solid var(--border-color); }
+.nightrunner-form label { margin:0; font-weight:700; }
+.nightrunner-form label :is(input,select) { display:block; margin-top:4px; }
+.nightrunner-status { margin-top:8px; color:var(--text-muted); overflow-wrap:anywhere; }
+.nightrunner-export-actions { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.nightrunner-export h3 { margin:12px 0 7px; font-size:14px; }
+.nightrunner-export fieldset { min-width:0; border:1px solid var(--border-color); border-radius:9px; padding:8px 10px 10px; }
+.nightrunner-export legend { padding:0 4px; font-weight:700; }
+.nightrunner-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(148px,1fr)); gap:8px; }
+.nightrunner-fields label { margin:4px 0 8px; }
+.nightrunner-fields input { display:block; width:100%; margin-top:3px; }
+.nightrunner-table-scroll { overflow-x:auto; }
+.nightrunner-export table { width:100%; border-collapse:collapse; text-align:left; font-size:12px; }
+.nightrunner-export :is(th,td) { min-width:92px; border:1px solid var(--border-color); padding:4px; }
+.nightrunner-export th { background:var(--surface-2); padding:7px; }
+.nightrunner-export :is(th,td):last-child { min-width:0; width:48px; }
+.nightrunner-export td input { padding:5px; width:100%; min-width:84px; }
+.nightrunner-export section > button { margin:6px 0; }
+.nightrunner-unmatched { color:var(--text-muted); margin:8px 0 10px; }
+.nightrunner-unmatched summary { cursor:pointer; }
+.nightrunner-unmatched pre { max-height:190px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; margin-top:5px; font:inherit; }
+.nightrunner-history-row { display:flex; gap:12px; align-items:center; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--border-color); }
+@media (max-width:480px) { .nightrunner-dialog { padding:16px; } #nightrunner-btn { min-height:34px; } }
 .extra-row { padding:14px 0; border-bottom:1px solid var(--border-color); }
 .extra-row p { margin:8px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
 #pinned-board:empty { display:none; } #pinned-board { margin-bottom:18px; } #pinned-board button { margin:4px; }
 @media(max-width:700px) { .header-right { overflow-x:auto; flex:1; } .header-right > * { flex-shrink:0; } .header-left { flex:0 0 auto; } }
+@media(max-width:700px) { header:has(#nightrunner-btn:not([hidden])) .header-right { justify-content:safe flex-end; } }
+@media(max-width:480px) {
+    header:has(#nightrunner-btn:not([hidden])) { gap:8px; padding-inline:10px; }
+    .header-left:has(#nightrunner-btn:not([hidden])) { gap:7px; }
+    .header-left:has(#nightrunner-btn:not([hidden])) .dannote-title { display:none; }
+}
 @media print { .extras-dialog,#pinned-board { display:none!important; } }
 .brand-mark{border:0!important;box-shadow:none!important;background:transparent!important;border-radius:0!important;width:45px!important;height:45px!important;flex-shrink:0!important}.auth-brand .brand-mark{width:62px!important;height:62px!important}.ouroboros-logo{width:100%;height:100%;object-fit:contain;display:block;transform:scale(1.12)}
 
@@ -353,6 +400,7 @@ main { flex:1; min-width:0; overflow-y:auto; padding:42px clamp(22px,5vw,76px) 2
     <div class="header-left">
         <button class="tool-btn icon-only" id="sidebar-toggle" aria-label="Toggle notebooks" title="Toggle notebooks"><span data-icon="menu"></span></button>
         <a class="brand" href="#" aria-label="Dannote home"><span class="brand-mark"><img src="./9CE9221D-D461-4265-8337-A4FA62495235.png" alt="Ouroboros" class="ouroboros-logo"></span><span class="dannote-title">dannote<span class="brand-sub">A better handover.</span></span></a>
+        <button class="tool-btn" id="nightrunner-btn" type="button" aria-haspopup="dialog" hidden><span data-icon="moon" aria-hidden="true"></span>NightRunner</button>
     </div>
     <div class="header-center"><span class="hotel-emblem" data-icon="building"></span><span>KING DAVID<small>TEAM WORKSPACE</small></span></div>
     <div class="header-right">
@@ -411,6 +459,46 @@ main { flex:1; min-width:0; overflow-y:auto; padding:42px clamp(22px,5vw,76px) 2
 <dialog id="action-dialog"><form method="dialog" id="action-form"><div class="dialog-symbol" id="action-symbol"><span data-icon="note"></span></div><h2 id="action-title"></h2><p id="action-message"></p><input id="action-input" type="text" autocomplete="off" hidden><div class="dialog-actions"><button type="button" class="main-act-btn" id="action-cancel">Cancel</button><button type="submit" class="primary-btn" id="action-confirm">Confirm</button></div></form></dialog>
 
 <dialog id="extras-dialog" class="extras-dialog"><div class="team-heading"><h2 id="extras-title"></h2><button class="icon-button" id="extras-close" aria-label="Close">✕</button></div><div id="extras-body"></div></dialog>
+<dialog id="nightrunner-dialog" class="extras-dialog nightrunner-dialog" aria-labelledby="nightrunner-title">
+    <div class="team-heading">
+        <h2 id="nightrunner-title">NightRunner</h2>
+        <form method="dialog"><button class="icon-button" aria-label="Close NightRunner"><span data-icon="x" aria-hidden="true"></span></button></form>
+    </div>
+    <div class="nightrunner-modes" role="group" aria-label="Report type">
+        <button class="main-act-btn" type="button" data-report="daily-share" aria-pressed="true" autofocus>Daily Share</button>
+        <button class="main-act-btn" type="button" data-report="treatment" aria-pressed="false">Treatment</button>
+    </div>
+    <div class="nightrunner-log" id="nightrunner-log" aria-label="Daily Share conversation" tabindex="0">
+        <p class="nightrunner-bubble">Send your Daily Share screenshots to extract the text.</p>
+        <div id="nightrunner-messages"></div>
+    </div>
+    <form class="nightrunner-form" id="nightrunner-form">
+        <label>Screenshots <input id="nightrunner-files" type="file" accept="image/png,image/jpeg,image/webp,image/bmp" multiple required></label>
+        <label>Screenshot language
+            <select id="nightrunner-language">
+                <option value="eng">English</option>
+                <option value="eng+heb">English + Hebrew</option>
+                <option value="eng+rus">English + Russian</option>
+            </select>
+        </label>
+        <label>Rotate images
+            <select id="nightrunner-rotation">
+                <option value="0">Original</option>
+                <option value="-90">Left 90°</option>
+                <option value="90">Right 90°</option>
+                <option value="180">180°</option>
+            </select>
+        </label>
+        <button class="primary-btn" type="submit">Send</button>
+    </form>
+    <p class="nightrunner-status" id="nightrunner-status" role="status">Screenshots are processed in this browser.</p>
+    <div class="nightrunner-export-actions">
+        <button id="nightrunner-review" class="main-act-btn" type="button" aria-controls="nightrunner-export" aria-expanded="false">Review Excel</button>
+        <button id="nightrunner-history" class="main-act-btn" type="button" aria-controls="nightrunner-export" aria-expanded="false">Recent Excel files</button>
+    </div>
+    <div id="nightrunner-export" class="nightrunner-export" hidden></div>
+    <p id="nightrunner-export-status" class="nightrunner-status" role="status"></p>
+</dialog>
 <!-- NOTE MODAL -->
 <div id="modal" class="modal">
     <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="m-title">
@@ -625,6 +713,7 @@ main { flex:1; min-width:0; overflow-y:auto; padding:42px clamp(22px,5vw,76px) 2
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, getAuth, createUserWithEmailAndPassword, deleteUser, inMemoryPersistence, signInWithEmailAndPassword, signOut, onAuthStateChanged, setPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { runTransaction, writeBatch, getFirestore, collection, addDoc, onSnapshot, query, orderBy, doc, updateDoc, setDoc, deleteDoc, getDocs, getDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { setupNightRunner } from "./nightrunner.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyAjwiE5ObnWRMnWHqsLimaM7PeyoOGZGaU",
@@ -639,13 +728,19 @@ import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
-const removeMemberAccount = httpsCallable(getFunctions(app, "europe-west1"), "removeTeamMember");
+const functions = getFunctions(app, "europe-west1");
+const removeMemberAccount = httpsCallable(functions, "removeTeamMember");
 const OWNER_UID = 'ScFdYFy3Tbc20j2k2caQfNIM7Zu2';
 const HOTEL_ID = 'kingdavid';
+const nightRunner = setupNightRunner(
+    () => currentUser?.uid === OWNER_UID && auth.currentUser?.uid === OWNER_UID,
+    httpsCallable(functions, "nightRunnerReports")
+);
 let creatorAuth = null;
 const authReady = setPersistence(auth, browserSessionPersistence);
 
 const ICONS = {
+    moon:'<path d="M20.9 13.35A9 9 0 0 1 10.65 3.1a9 9 0 1 0 10.25 10.25Z"/>',
     trash:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',
     menu:'<path d="M4 6h16M4 12h16M4 18h16"/>', search:'<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
     bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
@@ -773,8 +868,10 @@ function applyUserProfile(profile) {
     document.getElementById('user-name-badge').textContent = currentUser.name;
     document.getElementById('user-role-badge').textContent = `King David · ${currentUser.role}`;
     document.getElementById('team-btn').style.display = currentUser.canManage ? 'inline-flex' : 'none';
+    nightRunner.syncAccess();
 }
 function resetPrivateView() {
+    nightRunner.reset();
     assignmentBannerShownFor = null;
     document.getElementById("assignment-banner")?.remove();
     const counter = document.getElementById('my-task-count'); if(counter) counter.textContent = '';

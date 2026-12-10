@@ -1,0 +1,296 @@
+import { dailyFields, newReport, parseReport, reportNames, reportSections } from './nightrunner-reports.js';
+import { makeExcel } from './nightrunner-excel.js';
+
+const workbookMIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const hotelTime = new Intl.DateTimeFormat('en-GB', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jerusalem'
+});
+
+function control(text, action, className = 'main-act-btn') {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = className;
+    button.textContent = text;
+    button.onclick = action;
+    return button;
+}
+
+function downloadWorkbook(type, bytes, createdAt = Date.now()) {
+    const url = URL.createObjectURL(new Blob([bytes], { type: workbookMIME }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = reportNames[type].replace(' ', '-') + '-' + new Date(createdAt).toISOString().slice(0, 10) + '.xlsx';
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function encodeWorkbook(bytes) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(new Blob([bytes], { type: workbookMIME }));
+    });
+}
+
+function field(value, name, onInput) {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = value ?? '';
+    input.maxLength = 500;
+    input.setAttribute('aria-label', name);
+    input.addEventListener('input', () => onInput(input.value));
+    return input;
+}
+
+function addHeading(parent, text) {
+    const heading = document.createElement('h3');
+    heading.textContent = text;
+    parent.append(heading);
+}
+
+function drawSection(parent, section, rows, hasAccess) {
+    const group = document.createElement('section');
+    addHeading(group, section.title);
+    const scroller = document.createElement('div');
+    scroller.className = 'nightrunner-table-scroll';
+    const table = document.createElement('table');
+    table.setAttribute('aria-label', section.title);
+    const heading = table.createTHead().insertRow();
+    for (const [, title] of [...section.columns, ['', 'Remove']]) {
+        const header = document.createElement('th');
+        header.scope = 'col';
+        header.textContent = title;
+        heading.append(header);
+    }
+    const body = table.createTBody();
+    const drawRow = (entry, focus = false) => {
+        const row = body.insertRow();
+        for (const [key, title] of section.columns) {
+            row.insertCell().append(field(entry[key], title, value => { entry[key] = value; }));
+        }
+        const remove = control('×', () => {
+            if (!hasAccess()) return;
+            rows.splice(rows.indexOf(entry), 1);
+            row.remove();
+        }, 'icon-button');
+        remove.setAttribute('aria-label', 'Remove ' + section.title + ' row');
+        row.insertCell().append(remove);
+        if (focus) row.querySelector('input').focus();
+    };
+    rows.forEach(entry => drawRow(entry));
+    scroller.append(table);
+    const addRow = control('Add row', () => {
+        if (!hasAccess()) return;
+        const entry = {};
+        rows.push(entry);
+        drawRow(entry, true);
+    });
+    addRow.setAttribute('aria-label', 'Add ' + section.title + ' row');
+    group.append(scroller, addRow);
+    parent.append(group);
+}
+
+function addEditorFields(parent, blocks, fields) {
+    const fieldsGrid = document.createElement('div');
+    fieldsGrid.className = 'nightrunner-fields';
+    for (const [title, definitions] of blocks) {
+        const block = document.createElement('fieldset');
+        const legend = document.createElement('legend');
+        legend.textContent = title;
+        block.append(legend);
+        for (const [key, label] of definitions) {
+            const wrapper = document.createElement('label');
+            wrapper.textContent = label;
+            wrapper.append(field(fields[key], title + ' ' + label, value => { fields[key] = value; }));
+            block.append(wrapper);
+        }
+        fieldsGrid.append(block);
+    }
+    parent.append(fieldsGrid);
+}
+
+function addUnmatched(parent, lines) {
+    if (!lines.length) return;
+    const details = document.createElement('details');
+    details.className = 'nightrunner-unmatched';
+    const summary = document.createElement('summary');
+    summary.textContent = 'Text to review (' + lines.length + ')';
+    const text = document.createElement('pre');
+    text.textContent = lines.join('\n');
+    details.append(summary, text);
+    parent.append(details);
+}
+
+function hasValues(report) {
+    return Object.values(report.fields).some(value => value.trim()) ||
+        Object.values(report.rows).some(rows => rows.some(row => Object.values(row).some(value => value.trim())));
+}
+
+function removeEmptyRows(report) {
+    return {
+        fields: Object.fromEntries(Object.entries(report.fields).map(([key, value]) => [key, value.trim()])),
+        rows: Object.fromEntries(Object.entries(report.rows).map(([key, rows]) => [
+            key, rows.filter(row => Object.values(row).some(value => value.trim()))
+                .map(row => Object.fromEntries(Object.entries(row).map(([column, value]) => [column, value.trim()])))
+        ]))
+    };
+}
+
+export function setupReportExport(hasAccess, getSources, archive) {
+    const review = document.getElementById('nightrunner-review');
+    const history = document.getElementById('nightrunner-history');
+    const panel = document.getElementById('nightrunner-export');
+    const status = document.getElementById('nightrunner-export-status');
+    const drafts = new Map();
+    let activeType = 'daily-share';
+    let generation = 0;
+    let saving = false;
+
+    function select(type) {
+        activeType = type;
+        panel.hidden = true;
+        panel.replaceChildren();
+        status.textContent = '';
+        review.setAttribute('aria-expanded', 'false');
+        history.setAttribute('aria-expanded', 'false');
+    }
+
+    async function exportReport(report, button) {
+        if (!hasAccess() || saving || !hasValues(report)) {
+            if (hasAccess() && !saving) status.textContent = 'Add report data before downloading.';
+            return;
+        }
+        const type = activeType;
+        const documentGeneration = generation;
+        const isCurrentSession = () => generation === documentGeneration && hasAccess();
+        const showStatus = text => {
+            if (isCurrentSession() && activeType === type) status.textContent = text;
+        };
+        saving = true;
+        button.disabled = true;
+        showStatus('Preparing Excel…');
+        try {
+            const bytes = await makeExcel(type, removeEmptyRows(report));
+            if (!isCurrentSession()) return;
+            const createdAt = Date.now();
+            downloadWorkbook(type, bytes, createdAt);
+            showStatus('Excel downloaded. Saving a temporary copy…');
+            try {
+                const workbook = await encodeWorkbook(bytes);
+                if (!isCurrentSession()) return;
+                await archive({ action: 'save', type, id: crypto.randomUUID(), workbook });
+                showStatus('Excel downloaded and saved in Recent Excel files for less than 24 hours.');
+            } catch {
+                showStatus('Excel downloaded. The temporary copy could not be saved.');
+            }
+        } catch {
+            showStatus('Could not generate Excel. Please try again.');
+        } finally {
+            if (isCurrentSession()) saving = false;
+            button.disabled = false;
+        }
+    }
+
+    function drawEditor() {
+        const type = activeType;
+        const report = drafts.get(type) ?? newReport(type);
+        drafts.set(type, report);
+        panel.hidden = false;
+        panel.replaceChildren();
+        review.setAttribute('aria-expanded', 'true');
+        history.setAttribute('aria-expanded', 'false');
+        addHeading(panel, reportNames[type] + ' · Excel');
+        const actions = document.createElement('div');
+        actions.className = 'nightrunner-export-actions';
+        const download = control('Download Excel', () => exportReport(report, download), 'primary-btn');
+        const refill = control('Fill from screenshots', () => {
+            if (!hasAccess()) return;
+            if (hasValues(report) && !window.confirm('Replace the current draft with the recognized screenshot text?')) return;
+            drafts.set(type, parseReport(type, getSources(type)));
+            drawEditor();
+        });
+        refill.disabled = !getSources(type).length;
+        actions.append(download, refill);
+        panel.append(actions);
+        addUnmatched(panel, report.unmatched);
+        if (type === 'daily-share') addEditorFields(panel, dailyFields, report.fields);
+        for (const section of reportSections[type]) drawSection(panel, section, report.rows[section.key], hasAccess);
+    }
+
+    review.onclick = () => {
+        if (!hasAccess()) return;
+        if (review.getAttribute('aria-expanded') === 'true') {
+            select(activeType);
+            return;
+        }
+        const draft = drafts.get(activeType);
+        if (!draft || !hasValues(draft)) drafts.set(activeType, parseReport(activeType, getSources(activeType)));
+        status.textContent = '';
+        drawEditor();
+    };
+    history.onclick = async () => {
+        if (!hasAccess()) return;
+        if (history.getAttribute('aria-expanded') === 'true') {
+            select(activeType);
+            return;
+        }
+        const documentGeneration = generation;
+        panel.hidden = false;
+        panel.replaceChildren();
+        review.setAttribute('aria-expanded', 'false');
+        history.setAttribute('aria-expanded', 'true');
+        addHeading(panel, 'Recent Excel files');
+        const list = document.createElement('div');
+        list.className = 'nightrunner-history-list';
+        list.textContent = 'Loading…';
+        panel.append(list);
+        status.textContent = '';
+        try {
+            const { data } = await archive({ action: 'list' });
+            if (generation !== documentGeneration || !list.isConnected || !hasAccess()) return;
+            list.replaceChildren();
+            if (!data.reports.length) list.textContent = 'No recent Excel files.';
+            for (const report of data.reports) {
+                const row = document.createElement('div');
+                row.className = 'nightrunner-history-row';
+                const title = document.createElement('span');
+                title.textContent = reportNames[report.type] + ' · ' + hotelTime.format(report.createdAt);
+                const button = control('Download', async () => {
+                    if (!hasAccess()) return;
+                    button.disabled = true;
+                    try {
+                        const { data: file } = await archive({ action: 'get', id: report.id });
+                        if (generation !== documentGeneration || !hasAccess()) return;
+                        downloadWorkbook(file.type, Uint8Array.from(atob(file.workbook), byte => byte.charCodeAt(0)), file.createdAt);
+                    } catch (error) {
+                        if (generation !== documentGeneration || !list.isConnected || !hasAccess()) return;
+                        if (error.code === 'functions/not-found') row.remove();
+                        status.textContent = 'Could not download this file. It may have expired.';
+                    } finally {
+                        button.disabled = false;
+                    }
+                });
+                row.append(title, button);
+                list.append(row);
+            }
+        } catch {
+            if (generation === documentGeneration && list.isConnected && hasAccess()) list.textContent = 'Temporary report storage is unavailable.';
+        }
+    };
+
+    return {
+        select,
+        refresh() {
+            if (review.getAttribute('aria-expanded') !== 'true') return;
+            if (!hasValues(drafts.get(activeType))) drafts.set(activeType, parseReport(activeType, getSources(activeType)));
+            drawEditor();
+        },
+        reset() {
+            generation++;
+            saving = false;
+            drafts.clear();
+            select('daily-share');
+        }
+    };
+}

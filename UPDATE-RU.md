@@ -36,3 +36,14 @@ firebase deploy --project kd-handover --only firestore:rules,functions:removeTea
 6. Проверить вход сотрудника, создание заметки, History, печать обоих бланков и задач по отделам. На тестовом сотруднике проверить удаление и создание нового аккаунта с прежним логином.
 
 Изменения подготовлены без доступа к рабочим данным и без входа в аккаунты сотрудников. Проверка настоящих Firebase операций требует развёртывания и авторизованной сессии.
+
+## NightRunner
+
+Для публикации NightRunner разместите вместе с `index.html` четыре файла `nightrunner*.js` из корня репозитория. Скачивание Excel работает в браузере. Для временного архива одновременно разверните обе функции Firebase и правила:
+
+```sh
+npm --prefix functions install
+firebase deploy --project kd-handover --only firestore:rules,functions:nightRunnerReports,functions:purgeNightRunnerReports
+```
+
+Функции проверяют UID владельца. Отчёт становится недоступен через 23 часа 50 минут после создания. Cloud Scheduler запускает физическое удаление просроченных документов каждые пять минут. После развёртывания проверьте, что задание `purgeNightRunnerReports` активно. Исходные скриншоты и текст распознавания в Firestore не записываются.

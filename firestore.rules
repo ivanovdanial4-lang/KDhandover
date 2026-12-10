@@ -34,6 +34,9 @@ service cloud.firestore {
       allow read: if access();
       allow write: if owner();
     }
+    match /nightRunnerReports/{reportId} {
+      allow read, write: if false;
+    }
     match /folders/{id} { allow read, write: if access(); }
     match /days/{dayId} {
       allow read, write: if access();
