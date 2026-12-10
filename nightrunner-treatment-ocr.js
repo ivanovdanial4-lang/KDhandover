@@ -1,4 +1,4 @@
-import { operaArrivalDate, parseReport, readOperaTreatmentRow } from './nightrunner-reports.js?v=4';
+import { operaArrivalDate, parseReport, readOperaTreatmentRow } from './nightrunner-reports.js?v=5';
 
 function median(values) {
     const sorted = [...values].sort((a, b) => a - b);
@@ -68,7 +68,7 @@ export function treatmentScreenshotText(data) {
     const columns = dateColumns(words, height);
     if (columns.length) {
         const largestColumn = Math.max(...columns.map(column => column.dates.length));
-        const candidates = columns.filter(column => column.dates.length >= Math.max(1, largestColumn - 1));
+        const candidates = columns.filter(column => column.dates.length >= Math.max(1, Math.ceil(largestColumn * .55)));
         for (const column of candidates) {
             const rows = rowsForColumn(words, columns, column, height);
             if (rows.length && rows.length >= regular.treatmentRowsRead) {

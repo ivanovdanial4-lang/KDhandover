@@ -1,4 +1,4 @@
-import { reportNames, reportSections } from './nightrunner-reports.js?v=4';
+import { reportNames, reportSections } from './nightrunner-reports.js?v=5';
 
 const palette = {
     beige: 'FFF1EAD0',

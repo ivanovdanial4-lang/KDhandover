@@ -1,6 +1,7 @@
-import { reportNames } from './nightrunner-reports.js?v=4';
-import { setupReportExport } from './nightrunner-export.js?v=4';
-import { treatmentScreenshotText } from './nightrunner-treatment-ocr.js?v=4';
+import { reportNames } from './nightrunner-reports.js?v=5';
+import { setupReportExport } from './nightrunner-export.js?v=5';
+import { treatmentScreenshotText } from './nightrunner-treatment-ocr.js?v=5';
+import { recognizeDailyShare } from './nightrunner-daily-ocr.js?v=5';
 
 const supportedImages = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/bmp']);
 const maxImages = 6;
@@ -157,8 +158,16 @@ async function recognizeScreenshots(images, messages, { controller, language, ro
                     text = await recognizeTreatment(worker, file, rotation, stopped);
                 } else {
                     const image = await Promise.race([rotateImage(file, rotation ?? 0), stopped]);
-                    const { data } = await Promise.race([worker.recognize(image), stopped]);
-                    text = data.text.trim();
+                    text = await recognizeDailyShare(image, async (canvas, mode) => {
+                        await Promise.race([worker.setParameters({ tessedit_pageseg_mode: mode }), stopped]);
+                        const { data } = await Promise.race([worker.recognize(canvas, {}, { blocks: true }), stopped]);
+                        return data;
+                    }, ocr.PSM);
+                    if (!text) {
+                        await Promise.race([worker.setParameters({ tessedit_pageseg_mode: ocr.PSM.SINGLE_BLOCK }), stopped]);
+                        const { data } = await Promise.race([worker.recognize(image), stopped]);
+                        text = data.text.trim();
+                    }
                 }
                 messages[index].finish(text, text ? '' : 'Текст на скриншоте не найден.');
                 if (text) recognized++;

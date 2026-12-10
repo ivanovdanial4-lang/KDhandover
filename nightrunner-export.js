@@ -1,5 +1,5 @@
-import { dailyFields, parseReport, reportNames, reportSections } from './nightrunner-reports.js?v=4';
-import { makeExcel } from './nightrunner-excel.js?v=4';
+import { dailyFields, parseReport, reportNames, reportSections } from './nightrunner-reports.js?v=5';
+import { makeExcel } from './nightrunner-excel.js?v=5';
 
 const workbookMIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const hotelTime = new Intl.DateTimeFormat('en-GB', {

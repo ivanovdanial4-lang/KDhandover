@@ -50,7 +50,7 @@ const validDate = new RegExp('^' + numericDate + '$');
 const roomNumber = /^\d{2,5}[A-Z]?$/i;
 const treatmentRates = new Set(['EX', 'BS', 'JS']);
 const excludedRates = new Set(['DT', 'ST']);
-const operaDate = /(?<!\d)(?:\d{1,2}[.,/]\d{1,2}[.,/]\d{4}|\d{8})(?!\d)/g;
+const operaDate = /(?<!\d)(?:\d{1,2}[.,/]\d{1,2}[.,/]\d{4}|\d{2}[.,/]\d{6}|\d{4}[.,/]20\d{2}|\d{8})(?!\d)/g;
 const fullDate = new RegExp('\\b(?:' + day + '),?\\s+\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:' + month + ')\\s+\\d{4}\\b', 'i');
 const forecastDay = new RegExp('^((?:' + day + ')(?:\\s*\\([^)]*\\))?)\\s+(.*)$', 'i');
 const startsWithDay = new RegExp('^(?:' + day + ')\\b', 'i');
@@ -83,8 +83,9 @@ function rateTokens(value) {
 
 export function operaArrivalDate(value) {
     const text = value.replace(/^[^\d]+|[^\d]+$/g, '');
-    const parts = /^\d{8}$/.test(text)
-        ? [text.slice(0, 2), text.slice(2, 4), text.slice(4)]
+    const digits = text.replace(/[.,/]/g, '');
+    const parts = /^\d{8}$/.test(digits)
+        ? [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)]
         : text.split(/[.,/]/);
     if (parts.length !== 3 || !/^20\d{2}$/.test(parts[2])) return '';
     const [day, month, year] = parts.map(Number);
