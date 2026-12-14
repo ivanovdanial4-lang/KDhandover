@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Dannote · King David Handover</title>
 
     <link rel="icon" type="image/svg+xml" href="./ouroboros-logo.svg">
@@ -405,6 +405,7 @@ main { flex:1; min-width:0; overflow-y:auto; padding:42px clamp(22px,5vw,76px) 2
 [data-theme="neon"] .note-card.done .note-text * {color:inherit!important;}
 [data-theme="neon"] .note-card .card-actions button {color:#e2e8ff;}
 </style>
+    <link rel="stylesheet" href="./liquid-glass.css" media="screen">
 </head>
 <body>
 
@@ -413,19 +414,19 @@ main { flex:1; min-width:0; overflow-y:auto; padding:42px clamp(22px,5vw,76px) 2
         <button class="tool-btn icon-only" id="sidebar-toggle" aria-label="Toggle notebooks" title="Toggle notebooks"><span data-icon="menu"></span></button>
         <a class="brand" href="#" aria-label="Dannote home"><span class="brand-mark"><img src="./9CE9221D-D461-4265-8337-A4FA62495235.png" alt="Ouroboros" class="ouroboros-logo"></span><span class="dannote-title">dannote<span class="brand-sub">A better handover.</span></span></a>
         <button class="tool-btn" id="nightrunner-btn" type="button" aria-haspopup="dialog" hidden><span data-icon="moon" aria-hidden="true"></span>NightRunner</button>
+        <select id="theme-selector" aria-label="Colour theme"><option value="light">Light</option><option value="cream">Cream</option><option value="dark">Dark</option><option value="neon">Neon Dark</option></select>
     </div>
     <div class="header-center"><span class="hotel-emblem" data-icon="building"></span><span>KING DAVID<small>TEAM WORKSPACE</small></span></div>
     <div class="header-right">
-        <button class="tool-btn icon-only" id="blank-handover" title="Print day-shift handover directly · Shift+click to open PDF" aria-label="Print day-shift handover">☀️</button>
-        <button class="tool-btn icon-only" id="night-checklist" title="Night shift checklist" aria-label="Print night shift checklist">☾</button>
-        <button class="tool-btn icon-only" id="profile-btn" title="My settings" aria-label="My settings">⚙</button>
+        <button class="tool-btn icon-only" id="blank-handover" title="Print day-shift handover directly · Shift+click to open PDF" aria-label="Print day-shift handover"><span data-icon="sun"></span></button>
+        <button class="tool-btn icon-only" id="night-checklist" title="Night shift checklist" aria-label="Print night shift checklist"><span data-icon="moon"></span></button>
+        <button class="tool-btn icon-only" id="profile-btn" title="My settings" aria-label="My settings"><span data-icon="settings"></span></button>
         <span class="connection-status" id="connection-status" role="status"><i></i><span>Connecting</span></span>
         <button class="tool-btn icon-only" id="gsearch-btn" aria-label="Search all notes" title="Search all notes · Ctrl+K"><span data-icon="search"></span></button>
         <button class="notif-bell icon-only" id="notif-btn" aria-label="Notifications" title="Notifications"><span data-icon="bell"></span><span class="notif-badge" id="notif-badge"></span></button>
         <button class="tool-btn icon-only" id="backup-btn" aria-label="Download backup" title="Download backup"><span data-icon="download"></span></button>
         <button class="tool-btn icon-only" id="stats-btn" aria-label="Statistics" title="Statistics"><span data-icon="chart"></span></button>
         <button class="tool-btn icon-only" id="team-btn" aria-label="Manage team" title="Manage team" style="display:none"><span data-icon="users"></span></button>
-        <select id="theme-selector" aria-label="Colour theme"><option value="light">Light</option><option value="cream">Cream</option><option value="dark">Dark</option><option value="neon">Neon Dark</option></select>
     </div>
 </header>
 <button id="sidebar-backdrop" aria-label="Close notebooks" tabindex="-1"></button>
@@ -767,6 +768,8 @@ let creatorAuth = null;
 const authReady = setPersistence(auth, browserSessionPersistence);
 
 const ICONS = {
+    sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42m0-14.14-1.42 1.42m-11.3 11.3-1.42 1.42"/>',
+    settings:'<path d="M4 7h3m4 0h9M4 12h9m4 0h3M4 17h3m4 0h9"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="17" r="2"/>',
     moon:'<path d="M20.9 13.35A9 9 0 0 1 10.65 3.1a9 9 0 1 0 10.25 10.25Z"/>',
     trash:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',
     menu:'<path d="M4 6h16M4 12h16M4 18h16"/>', search:'<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
