@@ -16,6 +16,8 @@
   --glass-action-top: #0665db;
   --glass-action-bottom: #004da9;
   --glass-action-text: #fff;
+  --glass-motion: cubic-bezier(.22, 1, .36, 1);
+  --done-strike: #bb233b;
   --glass-inset: 14px;
   --glass-header-height: 64px;
   --glass-header-end: calc(max(var(--glass-inset), env(safe-area-inset-top)) + var(--glass-header-height));
@@ -79,6 +81,7 @@ body {
   --glass-action-text: #14283d;
   --text-soft: #9daac0;
   --tag-urgent: #ff8c97;
+  --done-strike: #ff687a;
 }
 
 [data-theme="dark"] {
@@ -280,8 +283,21 @@ main { padding: clamp(26px,4vw,56px) clamp(20px,4vw,62px) 25px; scroll-padding-t
 
 .notes-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr)); }
 .note-card { border-radius: 23px; }
-.note-card.done { opacity: 1; }
-.note-card.done .note-text { color: var(--text-muted); }
+.note-entering {
+  animation: note-arrive .36s var(--glass-motion) var(--entry-delay, 0ms) backwards;
+}
+.note-just-completed {
+  animation: note-completed .58s var(--glass-motion);
+}
+
+@keyframes note-arrive {
+  from { opacity: 0; translate: 0 7px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes note-completed {
+  from { box-shadow: var(--shadow-sm), inset 0 0 0 2px var(--done-strike); }
+  to { box-shadow: var(--shadow-sm), inset 0 0 0 0 transparent; }
+}
 .note-card .tag-urgent { background: #a63242; }
 .note-card .tag-important { background: #865017; }
 .note-card .tag-info { background: #28618f; }
@@ -295,6 +311,41 @@ main { padding: clamp(26px,4vw,56px) clamp(20px,4vw,62px) 25px; scroll-padding-t
   border-radius: 28px;
   background: var(--glass-sheen), var(--surface);
   box-shadow: var(--shadow-md), inset 1px 1px 1px var(--glass-rim);
+}
+
+:is(.tool-btn, .icon-button, .primary-btn, .main-act-btn, .overview-card,
+    .action-link, .filter-tabs button, .day-item, .today-nav) {
+  transition: color .24s var(--glass-motion), background-color .24s var(--glass-motion),
+    border-color .24s var(--glass-motion), box-shadow .28s var(--glass-motion),
+    transform .28s var(--glass-motion), filter .24s var(--glass-motion);
+}
+
+:is(.modal-content, .cal-content, .stats-content, .tmpl-content, .gsearch-content, .team-content) {
+  animation: modalIn .38s var(--glass-motion);
+}
+
+dialog:is(#action-dialog, .extras-dialog) {
+  opacity: 0;
+  translate: 0 8px;
+  pointer-events: none;
+  transition: opacity .24s var(--glass-motion), translate .3s var(--glass-motion),
+    overlay .3s allow-discrete, display .3s allow-discrete;
+}
+dialog:is(#action-dialog, .extras-dialog)[open] {
+  opacity: 1;
+  translate: 0 0;
+  pointer-events: auto;
+}
+dialog:is(#action-dialog, .extras-dialog)::backdrop {
+  opacity: 0;
+  transition: opacity .24s var(--glass-motion), overlay .3s allow-discrete,
+    display .3s allow-discrete;
+}
+dialog:is(#action-dialog, .extras-dialog)[open]::backdrop { opacity: 1; }
+
+@starting-style {
+  dialog:is(#action-dialog, .extras-dialog)[open] { opacity: 0; translate: 0 8px; }
+  dialog:is(#action-dialog, .extras-dialog)[open]::backdrop { opacity: 0; }
 }
 
 .notif-panel { top: calc(var(--glass-header-end) + 10px); }
@@ -426,8 +477,29 @@ main { padding: clamp(26px,4vw,56px) clamp(20px,4vw,62px) 25px; scroll-padding-t
     margin: 0;
     border-radius: 26px;
   }
-  #sidebar.sidebar-hidden { visibility: hidden; }
-  #sidebar-backdrop { inset: calc(var(--glass-header-end) + var(--glass-inset)) 0 0; }
+  #sidebar {
+    transition: transform .36s var(--glass-motion), visibility 0s;
+  }
+  #sidebar.sidebar-hidden {
+    visibility: hidden;
+    pointer-events: none;
+    transition-delay: 0s, .36s;
+  }
+  #sidebar-backdrop {
+    display: block;
+    inset: calc(var(--glass-header-end) + var(--glass-inset)) 0 0;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity .28s var(--glass-motion), visibility 0s .28s;
+  }
+  body.sidebar-open #sidebar-backdrop {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition-delay: 0s;
+  }
+  .winter-snow > i:nth-child(even) { display: none; }
   main {
     padding: 24px 12px calc(var(--glass-dock-bottom) + 72px);
     scroll-padding-block: 106px calc(var(--glass-dock-bottom) + 62px);
@@ -466,4 +538,36 @@ main { padding: clamp(26px,4vw,56px) clamp(20px,4vw,62px) 25px; scroll-padding-t
   .login-content,
   .auth-story,
   .auth-form-panel { background: var(--surface); }
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .winter-snow {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1001;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .winter-snow > i {
+    position: absolute;
+    top: 0;
+    left: var(--x);
+    color: #fff;
+    font: var(--size)/1 "Segoe UI Symbol", "DejaVu Sans", sans-serif;
+    text-shadow: 0 1px 2px rgb(22 45 70 / 45%);
+    animation: snow-drift var(--fall) linear var(--offset) infinite;
+  }
+  .winter-snow > i::before { content: "\2744\fe0e"; }
+
+  @keyframes snow-drift {
+    from { opacity: 0; transform: translate3d(0, -14px, 0) rotate(0deg); }
+    12%, 86% { opacity: .8; }
+    to { opacity: 0; transform: translate3d(var(--drift), calc(100dvh + 14px), 0) rotate(100deg); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-entering, .note-just-completed { animation: none; }
+  #sidebar.sidebar-hidden, #sidebar-backdrop { transition-delay: 0s; }
 }
