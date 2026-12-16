@@ -165,13 +165,6 @@ header :is(.tool-btn, .notif-bell):active,
 
 #theme-selector option { color: var(--text-main); background: var(--surface); }
 
-header #nightrunner-btn {
-  padding-inline: 10px;
-  border-color: var(--glass-outline);
-  color: var(--glass-tint);
-  background: var(--glass-selection);
-}
-
 #sidebar {
   margin: var(--glass-inset) 0 var(--glass-inset) var(--glass-inset);
   padding: 18px 14px 12px;
@@ -401,15 +394,13 @@ main { padding: clamp(26px,4vw,56px) clamp(20px,4vw,62px) 25px; scroll-padding-t
     --glass-header-height: 58px;
     --glass-dock-bottom: max(var(--glass-inset), env(safe-area-inset-bottom));
   }
-  header,
-  header:has(#nightrunner-btn:not([hidden])) { padding-inline: 0; }
+  header { padding-inline: 0; }
   header {
     margin-inline: max(var(--glass-inset), env(safe-area-inset-left))
       max(var(--glass-inset), env(safe-area-inset-right));
   }
   .header-left { width: 100%; }
   header #theme-selector { margin-inline-start: auto; max-width: 86px; }
-  header #nightrunner-btn { min-height: 34px; padding-inline: 8px; }
   .header-right {
     position: fixed;
     inset-inline: max(var(--glass-inset), env(safe-area-inset-left))
@@ -425,7 +416,6 @@ main { padding: clamp(26px,4vw,56px) clamp(20px,4vw,62px) 25px; scroll-padding-t
     scrollbar-width: thin;
   }
   .header-right > .icon-only { width: 40px; height: 44px; }
-  header:has(#nightrunner-btn:not([hidden])) .header-right { justify-content: flex-start; }
   .notif-panel,
   .toast-region { bottom: calc(var(--glass-dock-bottom) + 66px); }
   .notif-panel { top: auto; right: var(--glass-inset); }
